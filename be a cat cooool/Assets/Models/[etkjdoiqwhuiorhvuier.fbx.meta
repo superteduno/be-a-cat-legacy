@@ -3,7 +3,12 @@ guid: 954a0eebf409f8b48bb9fa135e956301
 ModelImporter:
   serializedVersion: 21300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: whiskers
+    second: {fileID: 2100000, guid: 82952a165311ca840be4583ede4a00aa, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
