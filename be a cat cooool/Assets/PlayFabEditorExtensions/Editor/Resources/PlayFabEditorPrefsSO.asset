@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d0199c11aa6f514784c5c69cd8378d8, type: 3}
+  m_Name: PlayFabEditorPrefsSO
+  m_EditorClassIdentifier: 
+  DevAccountEmail: thebestpersonyetever@gmail.com
+  DevAccountToken: 6zjmxgwdb3fa3uy1igtjb6ixkptsm5fmrjf7ymrmoddiqiicireody6fqqnct4fegotoriwcadwiksnekm8t9caszo87g8k3wbfjdrgf38a1w9mrs9q8sjk4hctjgricbw5npgk1woettotweats4rkyrc16qmxj3w6knao5sh9sqou5kpoecdjho5h5swj117krke78
+  SelectedStudio: be a cat
+  SdkPath: Assets/PlayFabSDK
+  EdExPath: 
+  LocalCloudScriptPath: 
+  PanelIsShown: 0
+  curMainMenuIdx: 0
+  curSubMenuIdx: 0

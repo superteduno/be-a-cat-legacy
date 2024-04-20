@@ -45,7 +45,6 @@ namespace Photon.VR
 
         [NonSerialized]
         public PhotonVRPlayer LocalPlayer;
-
         private RoomOptions options;
 
         private ConnectionState State = ConnectionState.Disconnected;
