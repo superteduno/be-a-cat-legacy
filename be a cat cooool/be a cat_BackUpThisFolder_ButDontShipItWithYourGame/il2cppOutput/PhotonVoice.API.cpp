@@ -19288,7 +19288,7 @@ IL_0085_2:
 					AutoResetEvent_t7F792F3F7AD11BEF7B411E771D98E5266A8CE7C0* L_21 = __this->___frameQueueReady_20;
 					NullCheck(L_21);
 					bool L_22;
-					L_22 = VirtualFuncInvoker0< bool >::Invoke(9 /* System.Boolean System.Threading.WaitHandle::WaitOne() */, L_21);
+					L_22 = VirtualFuncInvoker0< bool >::Invoke(10 /* System.Boolean System.Threading.WaitHandle::WaitOne() */, L_21);
 				}
 
 IL_0097_2:
@@ -30452,7 +30452,7 @@ IL_0022_2:
 					AutoResetEvent_t7F792F3F7AD11BEF7B411E771D98E5266A8CE7C0* L_4 = __this->___reverseStreamQueueReady_15;
 					NullCheck(L_4);
 					bool L_5;
-					L_5 = VirtualFuncInvoker0< bool >::Invoke(9 /* System.Boolean System.Threading.WaitHandle::WaitOne() */, L_4);
+					L_5 = VirtualFuncInvoker0< bool >::Invoke(10 /* System.Boolean System.Threading.WaitHandle::WaitOne() */, L_4);
 				}
 
 IL_002e_2:

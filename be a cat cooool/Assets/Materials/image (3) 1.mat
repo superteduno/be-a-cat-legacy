@@ -64,7 +64,7 @@ Material:
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _GlossMapScale: 1
-    - _Glossiness: 0.5
+    - _Glossiness: 0
     - _GlossyReflections: 1
     - _Metallic: 0
     - _Mode: 0
@@ -77,5 +77,5 @@ Material:
     - _ZWrite: 1
     m_Colors:
     - _Color: {r: 0.4811321, g: 0.34342605, b: 0.15614097, a: 1}
-    - _EmissionColor: {r: 0.19806935, g: 0.09758736, b: 0.02121901, a: 1}
+    - _EmissionColor: {r: 0.20754719, g: 0.094000645, b: 0.0066571604, a: 1}
   m_BuildTextureStacks: []

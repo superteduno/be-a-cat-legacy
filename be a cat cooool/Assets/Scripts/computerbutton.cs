@@ -6,6 +6,7 @@ public class computerbutton : MonoBehaviour
 {
     public GameObject objectEnable;
     public GameObject objectDisable;
+    public GameObject objectDisable2;
 
 
     public void OnTriggerEnter()
@@ -14,6 +15,7 @@ public class computerbutton : MonoBehaviour
         new WaitForSeconds(1);
         objectEnable.SetActive(true);
         objectDisable.SetActive(false);
+        objectDisable2.SetActive(false);
     }
 
 
@@ -22,6 +24,7 @@ public class computerbutton : MonoBehaviour
         new WaitForSeconds(1);
         objectEnable.SetActive(true);
         objectDisable.SetActive(false);
+        objectDisable2.SetActive(false);
     }
 
 
