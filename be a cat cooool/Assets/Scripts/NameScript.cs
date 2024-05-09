@@ -4,6 +4,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using Photon.VR;
 using TMPro;
+using PlayFab;
+using PlayFab.ClientModels;
 public class NameScript : MonoBehaviour
 {
     public string NameVar;
@@ -16,5 +18,21 @@ public class NameScript : MonoBehaviour
         }
         NameText.text = NameVar;
         PhotonVRManager.SetUsername(NameVar);
+
+            {
+                PlayFabClientAPI.UpdateUserTitleDisplayName(new UpdateUserTitleDisplayNameRequest
+                {
+                    DisplayName = NameVar,
+                }, delegate (UpdateUserTitleDisplayNameResult result)
+                {
+                    Debug.Log("Display Name Changed!");
+                }, delegate (PlayFabError error)
+                {
+                    Debug.Log("Error");
+                    if (error.Error == PlayFabErrorCode.AccountBanned)
+                    {
+                        Application.Quit();
+                    }
+                });
     }
-}
+}}
