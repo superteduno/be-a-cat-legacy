@@ -119,7 +119,7 @@ public class LeaderBoard : MonoBehaviour
             {
                 if (PVRP.gameObject.GetComponent<PhotonView>().Owner == PhotonNetwork.PlayerList[ButtonNumber - 1])
                 {
-            SendtoWebhook(PhotonNetwork.PlayerList[ButtonNumber - 1].NickName + " " + ((string)PVRP.gameObject.GetComponent<PhotonView>().Owner.CustomProperties["PlayfabID"]) + " was reported by " + PlayerPrefs.GetString("Username ", null) + playfablogin.MyPlayFabID);
+            SendtoWebhook(PhotonNetwork.PlayerList[ButtonNumber - 1].NickName + " " + ((string)PVRP.gameObject.GetComponent<PhotonView>().Owner.CustomProperties["PlayfabID"]) + " was reported by " + PlayerPrefs.GetString("Username", null) + playfablogin.MyPlayFabID);
                 }
                 }
         }

@@ -57563,7 +57563,9 @@ MonoBehaviour:
 
     The water has
     gone down and the shop has opened up! grab some cool cosmetics that will make
-    you look super stylish and handsome!'
+    you look super stylish and handsome!
+
+    (had to double update cuz of some bugs)'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 4a979d4f3572693439d2586fa7d9a9ee, type: 2}
   m_sharedMaterial: {fileID: 8023306314412348674, guid: 4a979d4f3572693439d2586fa7d9a9ee, type: 2}
@@ -59001,6 +59003,7 @@ GameObject:
   - component: {fileID: 5706631282141098874}
   - component: {fileID: 6444896205970051342}
   - component: {fileID: 8141145668656848788}
+  - component: {fileID: 8141145668656848789}
   m_Layer: 0
   m_Name: Cylinder
   m_TagString: Untagged
@@ -68343,7 +68346,7 @@ Transform:
   m_GameObject: {fileID: 2998840375285558512}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0.06299984, y: -0.32399988, z: 0.21799992}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.07, y: 0.07, z: 0.07}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -68687,7 +68690,7 @@ Transform:
   m_GameObject: {fileID: 2998840376151072196}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.11100036, y: -0.44399977, z: -0.013000722}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.07, y: 0.07, z: 0.07}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -101549,6 +101552,28 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!64 &8141145668656848789
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2427889873591134027}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 2534964839176971238, guid: bdb314f22ae416948bac74d729fc9f0f, type: 3}
 --- !u!1 &8151550329795239283
 GameObject:
   m_ObjectHideFlags: 0
