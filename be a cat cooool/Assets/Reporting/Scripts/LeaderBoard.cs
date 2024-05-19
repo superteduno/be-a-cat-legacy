@@ -53,13 +53,7 @@ public class LeaderBoard : MonoBehaviour
 
             else
             {
-                if (PhotonNetwork.IsConnected)
-                {
-                    PhotonNetwork.Disconnect();
-                }
-                displaySpot[i].color = Color.red;
-                displaySpot[i].text = "You have been Kicked";
-
+               Application.Quit();
             }
         }
         for (int i = 0; i < displaySpot.Length; i++)

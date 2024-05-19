@@ -39,7 +39,15 @@ public class Playfablogin : MonoBehaviour
     public bool UpdateName;
     [Header("DON'T DESTROY ON LOAD")]
     public GameObject[] DDOLObjects;
-
+    
+    [Header("Things to disable/enable when not logged in")]
+    public GameObject Barrier;
+    public GameObject NetworkTrigger;
+    public GameObject Computer;
+    public GameObject NotLoggedInComputer;
+    public GameObject OtherThing1;
+    public GameObject OtherThing2;
+    public GameObject OtherThing3;
 
 
 
@@ -81,6 +89,13 @@ public class Playfablogin : MonoBehaviour
     public void AccountInfoSuccess(GetAccountInfoResult result)
     {
         MyPlayFabID = result.AccountInfo.PlayFabId;
+        Barrier.SetActive(false);
+        NetworkTrigger.SetActive(true);
+        Computer.SetActive(true);
+        NotLoggedInComputer.SetActive(false);
+        OtherThing1.SetActive(true);
+        OtherThing2.SetActive(true);
+        OtherThing3.SetActive(true);
 
         PlayFabClientAPI.GetUserInventory(new GetUserInventoryRequest(),
         (result) =>
@@ -109,6 +124,13 @@ public class Playfablogin : MonoBehaviour
         (error) =>
         {
             Debug.LogError(error.GenerateErrorReport());
+            Barrier.SetActive(true);
+            OtherThing1.SetActive(false);
+            OtherThing2.SetActive(false);
+            OtherThing3.SetActive(false);
+            NotLoggedInComputer.SetActive(true);
+            NetworkTrigger.SetActive(false);
+            
         });
     }
 

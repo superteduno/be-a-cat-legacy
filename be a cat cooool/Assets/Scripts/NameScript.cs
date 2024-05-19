@@ -19,20 +19,4 @@ public class NameScript : MonoBehaviour
         NameText.text = NameVar;
         PhotonVRManager.SetUsername(NameVar);
 
-            {
-                PlayFabClientAPI.UpdateUserTitleDisplayName(new UpdateUserTitleDisplayNameRequest
-                {
-                    DisplayName = NameVar,
-                }, delegate (UpdateUserTitleDisplayNameResult result)
-                {
-                    Debug.Log("Display Name Changed!");
-                }, delegate (PlayFabError error)
-                {
-                    Debug.Log("Error");
-                    if (error.Error == PlayFabErrorCode.AccountBanned)
-                    {
-                        Application.Quit();
-                    }
-                });
-    }
 }}
