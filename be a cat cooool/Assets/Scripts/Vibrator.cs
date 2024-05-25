@@ -8,7 +8,7 @@ public float Amplitude;
 public bool LeftHand;
 
 
-void OnColliderEnter(){
+void OnTriggerEnter(){
 
 if(LeftHand)
 {

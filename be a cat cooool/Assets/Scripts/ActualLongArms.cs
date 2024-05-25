@@ -7,7 +7,7 @@ public class ActualLongArms : MonoBehaviour
 {
     private void OnEnable()
     {
-        Vector3 offset = new Vector3(0f, 0f, 0.45f);
+        Vector3 offset = new Vector3(0f, 0f, 1f);
         Player.Instance.leftHandOffset = offset;
         Player.Instance.rightHandOffset = offset;
     }
