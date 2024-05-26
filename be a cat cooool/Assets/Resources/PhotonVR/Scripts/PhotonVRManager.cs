@@ -34,7 +34,7 @@ namespace Photon.VR
 
         [Header("Networking")]
         public string DefaultQueue = "Default";
-        public int DefaultRoomLimit = 16;
+        public int DefaultRoomLimit = 5;
 
         [Header("Other")]
         // This shuold always be true

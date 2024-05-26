@@ -56,6 +56,7 @@ public class HorrorAI : MonoBehaviour
                     if (distanceToTarget <= chaseRange)
                     {
                         // The target is within chase range, you can perform actions like roaring here
+                        roar.Play();
                     }
                 }
             }
