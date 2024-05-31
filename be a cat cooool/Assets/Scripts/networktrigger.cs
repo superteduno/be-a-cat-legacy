@@ -4,6 +4,7 @@ using UnityEngine;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEditor;
+using Photon.VR;
 
 public class networktrigger : MonoBehaviour
 {
