@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/Bans.unity
     guid: e4361a67133568b4899c4a1f6c1b3189
+  - enabled: 1
+    path: Assets/Scenes/Sandbox.unity
+    guid: d395f69df9939694eaef4fba1defc422
   m_configObjects:
     Unity.XR.Oculus.Settings: {fileID: 11400000, guid: f51cd174e273b7f4d85013f96e3bed49, type: 2}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 4ba6a9007297e73429f402c1178b9cae, type: 2}
