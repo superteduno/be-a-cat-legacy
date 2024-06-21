@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d0199c11aa6f514784c5c69cd8378d8, type: 3}
+  m_Name: PlayFabEditorPrefsSO
+  m_EditorClassIdentifier: 
+  DevAccountEmail: thebestpersonyetever@gmail.com
+  DevAccountToken: us8pbcfbdn6o9eyhwyekwkf3ppkapdjg6o39sp7jx3bwmuhs3oy3sjq6cpcqizxrnj5ey9ox9e9btqryit8thezu6ianr6pjcgoset5wwxb9g9dd7r9ub6tkpqtr14anx9ucxq1hbfbnpj93g6jb18tm6ejxfs1ei8b1ms14fzhjuwci1rz4y7m713c33gfbxyxq8dca
+  SelectedStudio: Katty Games
+  SdkPath: Assets/PlayFabSDK
+  EdExPath: 
+  LocalCloudScriptPath: 
+  PanelIsShown: 0
+  curMainMenuIdx: 0
+  curSubMenuIdx: 0
