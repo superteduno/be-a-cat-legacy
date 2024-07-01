@@ -3,10 +3,11 @@
 // 2. Pushes audio data via callback as soon as data is available. Minimal latency and ability to use "push" Photon Voice interface which is more efficient.
 // Push mode enabled if CallbackData.pushCallback property set.
 
+#import <AudioToolbox/AudioToolbox.h>
+#import <AVFoundation/AVFoundation.h>
 #import "AudioIn.h"
 
-// Framework includes
-#import <AVFoundation/AVAudioSession.h>
+#define SAMPLE_RATE 48000
 
 #define XThrowIfError(error, operation)                                                 \
 do {                                                                                    \
@@ -17,8 +18,9 @@ reason:[NSString stringWithFormat:@"%s (%i)", operation, (int)error] userInfo:nu
 }                                                                                       \
 } while (0)
 
-const int BUFFER_SIZE = 4096000;
-NSMutableSet* handles = [[NSMutableSet alloc] init];
+const int CAPTURE_BUFFER_SIZE = 23040; // 60 ms of frames in bytes at 48000Hz
+const int BUFFER_SIZE = 4096000; // ring buffer
+static NSMutableSet* handles = [[NSMutableSet alloc] init];
 
 struct CallbackData {
     AudioUnit rioUnit;
@@ -26,32 +28,53 @@ struct CallbackData {
     float* ringBuffer;
     int ringWritePos;
     int ringReadPos;
-    
+    AudioBufferList bufferList;
+
     int pushHostID;
     Photon_IOSAudio_PushCallback pushCallback;
     
     CallbackData(): rioUnit(NULL), audioChainIsBeingReconstructed(false),
-    ringBuffer(NULL), ringWritePos(0), ringReadPos(0), pushHostID(0), pushCallback(NULL) {}
+    ringBuffer(NULL), ringWritePos(0), ringReadPos(0), bufferList(), pushHostID(0), pushCallback(NULL) {}
     
     ~CallbackData() {
         free(ringBuffer);
+        free(bufferList.mBuffers[0].mData);
     }
 };
 
 @interface Photon_Audio_In() {
 @public
     CallbackData cd;
+    AVAudioSessionCategory sessionCategory;
+    AVAudioSessionMode sessionMode;
+    AVAudioSessionCategoryOptions sessionCategoryOptions;
+    
+    AVAudioSessionCategory sessionCategoryPrev;
+    AVAudioSessionMode sessionModePrev;
+    AVAudioSessionCategoryOptions sessionCategoryOptionsPrev;
 }
+- (void)setup;
+- (void)storeCategory:(int)category mode:(int)mode options:(int)options;
+- (void)setSessionCategory;
 - (void)setupAudioSession;
 - (void)setupIOUnit;
-- (void)setupAudioChain;
+- (void)setupAudioChain; // just calls 2 methods above
 @end
 
 
-Photon_Audio_In* Photon_Audio_In_CreateReader(int deviceID) {
+Photon_Audio_In* Photon_Audio_In_CreateReader(int sessionCategory, int sessionMode, int sessionCategoryOptions) {
+    NSLog(@"[PV] [AI] CreateReader");
     Photon_Audio_In* handle = [[Photon_Audio_In alloc] init];
+    [handle storeCategory:sessionCategory mode:sessionMode options:sessionCategoryOptions];
+
     handle->cd.ringBuffer = (float*)malloc(sizeof(float)*BUFFER_SIZE);
-    [handles addObject:handle];
+
+    @synchronized(handles) {
+        [handles addObject:handle];
+    }
+    [handle setup];
+    
+    [handle setupAudioChain];
     [handle startIOUnit];
     return handle;
 }
@@ -73,45 +96,83 @@ bool Photon_Audio_In_Read(Photon_Audio_In* handle, float* buf, int len) {
     } else {
         memcpy(buf, cd.ringBuffer + pos, len * sizeof(float));
     }
-    // tone test
-    //for(int i = 0;i < len;i++) buf[i] = sin((cd.ringReadPos + i) / 16.0f)/4;
     cd.ringReadPos += len;
+    
+    // tone test
+    //    static int tonePos = 0;
+    //    for(int i = 0;i < len;i++) buf[i] = sin((tonePos++) / 16.0f)/4;
+    
     return true;
 }
 
-Photon_Audio_In* Photon_Audio_In_CreatePusher(int hostID, int deviceID, Photon_IOSAudio_PushCallback callback) {
+Photon_Audio_In* Photon_Audio_In_CreatePusher(int hostID, Photon_IOSAudio_PushCallback callback, int sessionCategory, int sessionMode, int sessionCategoryOptions) {
+    NSLog(@"[PV] [AI] CreatePusher");
     Photon_Audio_In* handle = [[Photon_Audio_In alloc] init];
+    [handle storeCategory:sessionCategory mode:sessionMode options:sessionCategoryOptions];
+
+    handle->cd.ringBuffer = (float*)malloc(sizeof(float)*BUFFER_SIZE);
+
     handle->cd.pushCallback = callback;
     handle->cd.pushHostID = hostID;
-    [handles addObject:handle];
+    @synchronized(handles) {
+        [handles addObject:handle];
+    }
+    [handle setup];
+    
+    [handle setupAudioChain];
     [handle startIOUnit];
     return handle;
 }
 
-void Photon_Audio_In_Destroy(Photon_Audio_In* handle) {
+void Photon_Audio_In_Reset(Photon_Audio_In* handle) {
+    NSLog(@"[PV] [AI] Reset");
     [handle stopIOUnit];
-    [handles removeObject:handle];
+    [handle setupAudioChain];
+    [handle startIOUnit];
 }
 
+void Photon_Audio_In_Destroy(Photon_Audio_In* handle) {
+    NSLog(@"[PV] [AI] Destroy");
+    [handle stopIOUnit];
+    // remove reference to the handle in the same queue as used for push callback to make sure that all pending buffers processed before handle destroyed
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @synchronized(handles) {
+            [handles removeObject:handle];
+        }
+    });
+}
+
+
 // Render callback function
-static OSStatus	performRender (void                         *inRefCon,
-                               AudioUnitRenderActionFlags 	*ioActionFlags,
-                               const AudioTimeStamp 		*inTimeStamp,
-                               UInt32 						inBusNumber,
-                               UInt32 						inNumberFrames,
-                               AudioBufferList              *ioData)
+static OSStatus    performInput (void                         *inRefCon,
+                                  AudioUnitRenderActionFlags  *ioActionFlags,
+                                  const AudioTimeStamp        *inTimeStamp,
+                                  UInt32                       inBusNumber,
+                                  UInt32                       inNumberFrames,
+                                  AudioBufferList             */*ioData*/)
 {
     OSStatus err = noErr;
     CallbackData& cd = *((CallbackData*)inRefCon);
+
     if (cd.audioChainIsBeingReconstructed == NO)
     {
+        const int currBuffSize = inNumberFrames * sizeof(float);
+        cd.bufferList.mBuffers[0].mDataByteSize = currBuffSize;
+        if (currBuffSize > BUFFER_SIZE) {
+            NSLog(@"ERROR: currBufSize %d > MAX_BUF_SIZE %d\n", currBuffSize);
+            return kAudio_ParamError;
+        }
+        AudioBufferList *ioData = &cd.bufferList;
         // we are calling AudioUnitRender on the input bus of AURemoteIO
         // this will store the audio data captured by the microphone in ioData
         err = AudioUnitRender(cd.rioUnit, ioActionFlags, inTimeStamp, 1, inNumberFrames, ioData);
         
         if (!err) {
             if (cd.pushCallback) {
-                cd.pushCallback(cd.pushHostID, (float*)ioData->mBuffers[0].mData, inNumberFrames);
+                NSData *data = [[NSData alloc] initWithBytes:ioData->mBuffers[0].mData length:ioData->mBuffers[0].mDataByteSize];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    cd.pushCallback(cd.pushHostID, (float*)data.bytes, (int)data.length/sizeof(float));
+                });
             } else {
                 int pos = cd.ringWritePos % BUFFER_SIZE;
                 if (pos + inNumberFrames > BUFFER_SIZE) {
@@ -126,47 +187,76 @@ static OSStatus	performRender (void                         *inRefCon,
                 cd.ringWritePos += inNumberFrames;
             }
         }
-        
+
         // mute output buffer
         for (UInt32 i=0; i<ioData->mNumberBuffers; ++i)
             memset(ioData->mBuffers[i].mData, 0, ioData->mBuffers[i].mDataByteSize);
-        
+
     }
-    
+
     return err;
 }
 
-@implementation Photon_Audio_In
-
-- (id)init
+static OSStatus    performRender (void                         *inRefCon,
+                                  AudioUnitRenderActionFlags   *ioActionFlags,
+                                  const AudioTimeStamp         *inTimeStamp,
+                                  UInt32                        inBusNumber,
+                                  UInt32                        inNumberFrames,
+                                  AudioBufferList              *ioData)
 {
-    if (self = [super init]) {
-        [self setupAudioChain];
-    }
-    return self;
+    return noErr;
 }
 
+
+@implementation Photon_Audio_In
+
+- (void)storeCategory:(int)category mode:(int)mode options:(int)options {
+    switch (category)
+    {
+        case 0: self->sessionCategory = AVAudioSessionCategoryAmbient; break;
+        case 1: self->sessionCategory = AVAudioSessionCategorySoloAmbient; break;
+        case 2: self->sessionCategory = AVAudioSessionCategoryPlayback; break;
+        case 3: self->sessionCategory = AVAudioSessionCategoryRecord; break;
+        case 4: self->sessionCategory = AVAudioSessionCategoryPlayAndRecord; break;
+        case 5: self->sessionCategory = AVAudioSessionCategoryAudioProcessing; break;
+        case 6: self->sessionCategory = AVAudioSessionCategoryMultiRoute; break;
+        default: throw [NSException exceptionWithName:@"PhotonAudioException" reason:[NSString stringWithFormat:@"Unknown session category %d", category] userInfo:nullptr];
+    }
+
+    switch (mode)
+    {
+        case 0: self->sessionMode = AVAudioSessionModeDefault; break;
+        case 1: self->sessionMode = AVAudioSessionModeVoiceChat; break;
+        case 2: self->sessionMode = AVAudioSessionModeGameChat; break;
+        case 3: self->sessionMode = AVAudioSessionModeVideoRecording; break;
+        case 4: self->sessionMode = AVAudioSessionModeMeasurement; break;
+        case 5: self->sessionMode = AVAudioSessionModeMoviePlayback; break;
+        case 6: self->sessionMode = AVAudioSessionModeVideoChat; break;
+        case 7: self->sessionMode = AVAudioSessionModeSpokenAudio; break;
+            //       case 8: self->sessionMode = AVAudioSessionModeVoicePrompt; break;
+        default: throw [NSException exceptionWithName:@"PhotonAudioException" reason:[NSString stringWithFormat:@"Unknown session mode %d", mode] userInfo:nullptr];
+    }
+    self->sessionCategoryOptions = options;
+}
 
 - (void)handleInterruption:(NSNotification *)notification
 {
     try {
         UInt8 theInterruptionType = [[notification.userInfo valueForKey:AVAudioSessionInterruptionTypeKey] intValue];
-        NSLog(@"Session interrupted > --- %s ---\n", theInterruptionType == AVAudioSessionInterruptionTypeBegan ? "Begin Interruption" : "End Interruption");
+        NSLog(@"[PV] [AI] Session interrupted > --- %s ---\n", theInterruptionType == AVAudioSessionInterruptionTypeBegan ? "Begin Interruption" : "End Interruption");
         
         if (theInterruptionType == AVAudioSessionInterruptionTypeBegan) {
-            [self stopIOUnit];
+            // do not stop recording
         }
         
         if (theInterruptionType == AVAudioSessionInterruptionTypeEnded) {
-            // make sure to activate the session
-            NSError *error = nil;
-            [[AVAudioSession sharedInstance] setActive:YES error:&error];
-            if (nil != error) NSLog(@"AVAudioSession set active failed with error: %@", error);
-            
+            // reset
+            [self stopIOUnit];
+            [self setupAudioChain];
             [self startIOUnit];
         }
     } catch (NSException* e) {
-        NSLog(@"Error: %@\n", e);
+        NSLog(@"[PV] [AI] Error: %@\n", e);
     }
 }
 
@@ -174,108 +264,144 @@ static OSStatus	performRender (void                         *inRefCon,
 - (void)handleRouteChange:(NSNotification *)notification
 {
     UInt8 reasonValue = [[notification.userInfo valueForKey:AVAudioSessionRouteChangeReasonKey] intValue];
-    AVAudioSessionRouteDescription *routeDescription = [notification.userInfo valueForKey:AVAudioSessionRouteChangePreviousRouteKey];
+//    AVAudioSessionRouteDescription *routeDescription = [notification.userInfo valueForKey:AVAudioSessionRouteChangePreviousRouteKey];
     
-    NSLog(@"Route change:");
+    bool deviceChange = false;
     switch (reasonValue) {
         case AVAudioSessionRouteChangeReasonNewDeviceAvailable:
-            NSLog(@"     NewDeviceAvailable");
+            deviceChange = true;
+            NSLog(@"[PV] [AI] Route change: NewDeviceAvailable");
             break;
         case AVAudioSessionRouteChangeReasonOldDeviceUnavailable:
-            NSLog(@"     OldDeviceUnavailable");
+            deviceChange = true;
+            NSLog(@"[PV] [AI] Route change: OldDeviceUnavailable");
             break;
         case AVAudioSessionRouteChangeReasonCategoryChange:
-            NSLog(@"     CategoryChange");
-            NSLog(@" New Category: %@", [[AVAudioSession sharedInstance] category]);
+            NSLog(@"[PV] [AI] Route change: CategoryChange: category = %@, mode = %@, options = %lu", [[AVAudioSession sharedInstance] category], [[AVAudioSession sharedInstance] mode], (unsigned long)[[AVAudioSession sharedInstance] categoryOptions]);
             break;
         case AVAudioSessionRouteChangeReasonOverride:
-            NSLog(@"     Override");
+            NSLog(@"[PV] [AI] Route change: Override");
             break;
         case AVAudioSessionRouteChangeReasonWakeFromSleep:
-            NSLog(@"     WakeFromSleep");
+            NSLog(@"[PV] [AI] Route change: WakeFromSleep");
             break;
         case AVAudioSessionRouteChangeReasonNoSuitableRouteForCategory:
-            NSLog(@"     NoSuitableRouteForCategory");
+            NSLog(@"[PV] [AI] Route change: NoSuitableRouteForCategory");
             break;
         default:
-            NSLog(@"     ReasonUnknown");
+            NSLog(@"[PV] [AI] Route change: ReasonUnknown");
     }
     
-    NSLog(@"Previous route:\n");
-    NSLog(@"%@\n", routeDescription);
-    NSLog(@"Current route:\n");
-    NSLog(@"%@\n", [AVAudioSession sharedInstance].currentRoute);
+//    NSLog(@"[PV] [AI] Previous route:\n");
+//    NSLog(@"[PV] [AI] %@\n", routeDescription);
+//    NSLog(@"[PV] [AI] Current route:\n");
+//    NSLog(@"[PV] [AI] %@\n", [AVAudioSession sharedInstance].currentRoute);
+    
+    if (deviceChange) {
+        // reset
+        [self stopIOUnit];
+        [self setupAudioChain];
+        [self startIOUnit];
+    }
 }
 
+// https://developer.apple.com/documentation/avfaudio/avaudiosessionmediaserviceswereresetnotification
 - (void)handleMediaServerReset:(NSNotification *)notification
 {
-    NSLog(@"Media server has reset");
+    NSLog(@"[PV] [AI] Media server has reset");
     cd.audioChainIsBeingReconstructed = YES;
     
     usleep(25000); //wait here for some time to ensure that we don't delete these objects while they are being accessed elsewhere
     
-    [self setupAudioChain];
-    [self startIOUnit];
-    
+    [self setSessionCategory];
+
     cd.audioChainIsBeingReconstructed = NO;
+}
+
+- (void)setup
+{
+    cd.bufferList.mNumberBuffers = 1;
+    cd.bufferList.mBuffers[0].mData = malloc(CAPTURE_BUFFER_SIZE);
+    cd.bufferList.mBuffers[0].mDataByteSize = CAPTURE_BUFFER_SIZE;
+    cd.bufferList.mBuffers[0].mNumberChannels = 2;
+    
+    AVAudioSession *sessionInstance = [AVAudioSession sharedInstance];
+    // add interruption handler
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleInterruption:)
+                                                 name:AVAudioSessionInterruptionNotification
+                                               object:sessionInstance];
+    
+    // we don't do anything special in the route change notification
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleRouteChange:)
+                                                 name:AVAudioSessionRouteChangeNotification
+                                               object:sessionInstance];
+    
+    // if media services are reset, we need to rebuild our audio chain
+    [[NSNotificationCenter defaultCenter]    addObserver:self
+                                                selector:@selector(handleMediaServerReset:)
+                                                    name:AVAudioSessionMediaServicesWereResetNotification
+                                                  object:sessionInstance];
+    
+    sessionCategoryPrev = [sessionInstance category];
+    sessionModePrev = [sessionInstance mode];
+    sessionCategoryOptionsPrev = [sessionInstance categoryOptions];
+    NSLog(@"[PV] [AI] Saving Previous category = %@, mode = %@, options = %lu", sessionCategoryPrev, sessionModePrev, (unsigned long)sessionCategoryOptionsPrev);
+}
+
+- (void) setSessionCategory
+{
+    NSLog(@"[PV] [AI] setSessionCategory");
+    AVAudioSession *sessionInstance = [AVAudioSession sharedInstance];
+    
+    NSError *error = nil;
+    NSLog(@"[PV] [AI] Current category = %@, mode = %@, options = %lu", sessionInstance.category, sessionInstance.mode, (unsigned long)sessionInstance.categoryOptions);
+    NSLog(@"[PV] [AI] Setting category = %@, mode = %@, options = %lu", self->sessionCategory, self->sessionMode, (unsigned long)self->sessionCategoryOptions);
+    [sessionInstance setCategory:self->sessionCategory
+                            mode:self->sessionMode
+                         options:self->sessionCategoryOptions
+                           error:&error];
+     XThrowIfError((OSStatus)error.code, "couldn't set session's audio category");
 }
 
 - (void)setupAudioSession
 {
+    NSLog(@"[PV] [AI] setupAudioSession");
     try {
         // Configure the audio session
         AVAudioSession *sessionInstance = [AVAudioSession sharedInstance];
         
-        // we are going to play and record so we pick that category
         NSError *error = nil;
-        [sessionInstance setCategory:AVAudioSessionCategoryPlayAndRecord error:&error];
-        XThrowIfError((OSStatus)error.code, "couldn't set session's audio category");
-        
         // set the buffer duration to 5 ms
         NSTimeInterval bufferDuration = .005;
         [sessionInstance setPreferredIOBufferDuration:bufferDuration error:&error];
         XThrowIfError((OSStatus)error.code, "couldn't set session's I/O buffer duration");
         
         // set the session's sample rate
-        [sessionInstance setPreferredSampleRate:44100 error:&error];
-        XThrowIfError((OSStatus)error.code, "couldn't set session's preferred sample rate");
-        
-        // add interruption handler
-        [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(handleInterruption:)
-                                                     name:AVAudioSessionInterruptionNotification
-                                                   object:sessionInstance];
-        
-        // we don't do anything special in the route change notification
-        [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(handleRouteChange:)
-                                                     name:AVAudioSessionRouteChangeNotification
-                                                   object:sessionInstance];
-        
-        // if media services are reset, we need to rebuild our audio chain
-        [[NSNotificationCenter defaultCenter]	addObserver:	self
-                                                 selector:	@selector(handleMediaServerReset:)
-                                                     name:	AVAudioSessionMediaServicesWereResetNotification
-                                                   object:	sessionInstance];
+        //        [sessionInstance setPreferredSampleRate:44100 error:&error];
+        //        XThrowIfError((OSStatus)error.code, "couldn't set session's preferred sample rate");
         
         // activate the audio session
         [[AVAudioSession sharedInstance] setActive:YES error:&error];
         XThrowIfError((OSStatus)error.code, "couldn't set session active");
     }
-    
+
     catch (NSException* e) {
-        NSLog(@"Error returned from setupAudioSession: %@", e);
+        NSLog(@"[PV] [AI] Error returned from setupAudioSession: %@", e);
     }
     catch (...) {
-        NSLog(@"Unknown error returned from setupAudioSession");
+        NSLog(@"[PV] [AI] Unknown error returned from setupAudioSession");
     }
-    
+
+    NSLog(@"[PV] [AI] AudioSession successfully set up.");
     return;
 }
 
 
 - (void)setupIOUnit
 {
+    NSLog(@"[PV] [AI] setupIOUnit");
     try {
         // Create a new instance of AURemoteIO
         
@@ -298,9 +424,8 @@ static OSStatus	performRender (void                         *inRefCon,
         XThrowIfError(AudioUnitSetProperty(cd.rioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &one, sizeof(one)), "could not enable output on AURemoteIO");
         
         // Explicitly set the input and output client formats
-        // sample rate = 44100, num channels = 1, format = 32 bit floating point
         
-        int sampleRate = 44100;
+        int sampleRate = SAMPLE_RATE;
         int channels = 1;
         AudioStreamBasicDescription ioFormat;
         ioFormat.mSampleRate = sampleRate;
@@ -312,6 +437,9 @@ static OSStatus	performRender (void                         *inRefCon,
         ioFormat.mBitsPerChannel = sizeof(float) * 8;
         ioFormat.mReserved = 0;
         
+        XThrowIfError(AudioUnitSetProperty(cd.rioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &ioFormat, sizeof(ioFormat)), "couldn't set input stream format AURemoteIO");
+        
+        XThrowIfError(AudioUnitSetProperty(cd.rioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &ioFormat, sizeof(ioFormat)), "couldn't set output stream format AURemoteIO");
         
         // Set the MaximumFramesPerSlice property. This property is used to describe to an audio unit the maximum number
         // of samples it will be asked to produce on any single given call to AudioUnitRender
@@ -321,25 +449,56 @@ static OSStatus	performRender (void                         *inRefCon,
         // Get the property value back from AURemoteIO. We are going to use this value to allocate buffers accordingly
         UInt32 propSize = sizeof(UInt32);
         XThrowIfError(AudioUnitGetProperty(cd.rioUnit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFramesPerSlice, &propSize), "couldn't get max frames per slice on AURemoteIO");
-        
-        // We need references to certain data in the render callback
-        // This simple struct is used to hold that information
+               
+        // Starting with iPhone14, an input callback is required for capture.
+        // https://stackoverflow.com/questions/74060956/audiounitrender-error-kaudiouniterr-cannotdoincurrentcontext-on-iphone-14-only/74765449
         
         // Set the render callback on AURemoteIO
+        // The render callback doesn't do anything. Without it, the capture still works but multiple errors are logged: from AU (0x111672c40): auou/vpio/appl, render err: -1 / throwing -1
         AURenderCallbackStruct renderCallback;
         renderCallback.inputProc = performRender;
         renderCallback.inputProcRefCon = &cd;
         XThrowIfError(AudioUnitSetProperty(cd.rioUnit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &renderCallback, sizeof(renderCallback)), "couldn't set render callback on AURemoteIO");
         
+        // Set the input capture callback on AURemoteIO
+        AURenderCallbackStruct inputCallback;
+        inputCallback.inputProc = performInput;
+        inputCallback.inputProcRefCon = &cd;
+        XThrowIfError(AudioUnitSetProperty(cd.rioUnit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 1, &inputCallback,sizeof(inputCallback)), "couldn't set capture callback on AURemoteIO");
+                
         // Initialize the AURemoteIO instance
-        XThrowIfError(AudioUnitInitialize(cd.rioUnit), "couldn't initialize AURemoteIO instance");
+        
+        // from https://chromium.googlesource.com/external/webrtc/+/9eeb6240c93efe2219d4d6f4cf706030e00f64d7/webrtc/modules/audio_device/ios/voice_processing_audio_unit.mm
+        // Calls to AudioUnitInitialize() can fail if called back-to-back on
+        // different ADM instances. The error message in this case is -66635 which is
+        // undocumented. Tests have shown that calling AudioUnitInitialize a second
+        // time, after a short sleep, avoids this issue.
+        // See webrtc:5166 for details.
+        
+        int attempts = 5;
+        int result = !noErr;
+        while (true) {
+            result = AudioUnitInitialize(cd.rioUnit);
+            if (result == noErr)
+                break;
+            attempts--;
+            if (attempts == 0) {
+                XThrowIfError(result, "couldn't initialize AURemoteIO instance, too many attempts");
+            } else {
+                NSLog(@"[PV] [AI] Failed to initialize the Voice Processing I/O unit. "
+                           "Error=%ld. Retrying in 100ms...",
+                          (long)result);
+            }
+          [NSThread sleepForTimeInterval:0.1f];
+        }
+        NSLog(@"[PV] [AI] Voice Processing I/O unit successfully initialized.");
     }
     
     catch (NSException* e) {
-        NSLog(@"Error returned from setupIOUnit: %@", e);
+        NSLog(@"[PV] [AI] Error returned from setupIOUnit: %@", e);
     }
     catch (...) {
-        NSLog(@"Unknown error returned from setupIOUnit");
+        NSLog(@"[PV] [AI] Unknown error returned from setupIOUnit");
     }
     
     return;
@@ -347,21 +506,37 @@ static OSStatus	performRender (void                         *inRefCon,
 
 - (void)setupAudioChain
 {
+    NSLog(@"[PV] [AI] setupAudioChain");
     [self setupAudioSession];
     [self setupIOUnit];
+    [self setSessionCategory];
 }
 
 - (OSStatus)startIOUnit
 {
+    NSLog(@"[PV] [AI] startIOUnit");
     OSStatus err = AudioOutputUnitStart(cd.rioUnit);
-    if (err) NSLog(@"couldn't start AURemoteIO: %d", (int)err);
+    if (err) NSLog(@"[PV] [AI] couldn't start AURemoteIO: %d", (int)err);
+    else NSLog(@"[PV] [AI] AURemoteIO successfully started.");
     return err;
 }
 
 - (OSStatus)stopIOUnit
 {
+    NSLog(@"[PV] [AI] stopIOUnit");
     OSStatus err = AudioOutputUnitStop(cd.rioUnit);
-    if (err) NSLog(@"couldn't stop AURemoteIO: %d", (int)err);
+    if (err) NSLog(@"[PV] [AI] couldn't stop AURemoteIO: %d", (int)err);
+    else NSLog(@"[PV] [AI] AURemoteIO successfully stopped.");
+
+    AVAudioSession *sessionInstance = [AVAudioSession sharedInstance];
+    NSError *error = nil;
+    NSLog(@"[PV] [AI] Current category = %@, mode = %@, options = %lu", sessionInstance.category, sessionInstance.mode, (unsigned long)sessionInstance.categoryOptions);
+    [sessionInstance setCategory:sessionCategoryPrev
+                            mode:sessionModePrev
+                         options:sessionCategoryOptionsPrev
+                           error:&error];
+    NSLog(@"[PV] [AI] Reset to Previous category = %@, mode = %@, options = %lu", sessionCategoryPrev, sessionModePrev, (unsigned long)sessionCategoryOptionsPrev);
+
     return err;
 }
 

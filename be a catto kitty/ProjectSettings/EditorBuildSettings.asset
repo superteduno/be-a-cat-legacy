@@ -8,6 +8,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/loadingscreen.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/the game be a cat.unity
+    guid: 27aac513356b22747a4d763ac1f9e704
   m_configObjects:
     Unity.XR.Oculus.Settings: {fileID: 11400000, guid: 772d23bfaea1ad241adfa6e38c5ea10a,
       type: 2}
